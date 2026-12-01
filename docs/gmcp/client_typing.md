@@ -19,15 +19,16 @@ The package is ``Client.Typing``. Each scope is a subpackage, and each subpackag
 
 | Message                            | Direction        | Purpose |
 | ---------------------------------- | ---------------- | ------- |
-| ``Client.Typing.Settings``         | server to client | The server takes part, and how often the client should report |
+| ``Client.Typing.Settings``         | server to client | The server takes part, whether it is listening, and how often the client should report |
 | ``Client.Typing.State``            | client to server | The player started, is still, or stopped typing |
+| ``Client.Typing.<Scope>.Listen``   | client to server | Whether the client wants that scope's events |
 | ``Client.Typing.Local.Prefixes``   | server to client | Commands the server suggests counting as typing in the room |
 | ``Client.Typing.Local.Event``      | server to client | Who in the player's room started or stopped typing |
 | ``Client.Typing.Channel.Prefixes`` | server to client | The player's channels, and the commands and aliases that talk on each |
 | ``Client.Typing.Channel.Event``    | server to client | Who started or stopped typing on a channel the player listens to |
 | ``Client.Typing.Global.Event``     | server to client | Who in the game started or stopped typing |
 
-``Settings`` and ``State`` belong to the package. Every other subpackage is a scope, with an ``Event`` command and, where the client needs one, a ``Prefixes`` command.
+``Settings`` and ``State`` belong to the package. Every other subpackage is a scope, with ``Event`` and ``Listen`` commands and, where the client needs one, a ``Prefixes`` command.
 
 A server that takes part supports ``Local``. ``Channel`` is optional. ``Global`` is off unless the game turns it on (see [Client.Typing.Global](#clienttypingglobal)).
 
@@ -40,10 +41,10 @@ A server that takes part supports ``Local``. ``Channel`` is optional. ``Global``
    ````
 
 2. A server that takes part answers ``Client.Typing 1`` with ``Client.Typing.Settings``, and each scope it supports with that scope's ``Prefixes``, if it has one.
-3. The client sends ``Client.Typing.State`` only after it has received ``Client.Typing.Settings`` on this connection. A server that never sends it is never told when the player types.
+3. The client sends ``Client.Typing.State`` only after it has received ``Client.Typing.Settings`` on this connection, and only while the latest one is listening. A server that never sends it is never told when the player types.
 4. The server sends a scope's messages only to clients that list that scope. Listing ``Client.Typing`` alone turns on no scope.
 
-Listing a scope says the client supports it, not that the player wants to see it. A client whose player turns typing off keeps the scope listed and simply does not show what arrives.
+Listing a scope says the client supports it, not that the player wants to see it. Each side says what it wants with a message of its own: the server with ``listen`` in ``Client.Typing.Settings``, the client with ``Client.Typing.<Scope>.Listen``. Both can change their minds at any time during the session.
 
 ## Client.Typing.Settings
 
@@ -53,6 +54,7 @@ Sent by the server once the client lists ``Client.Typing``, and again whenever t
 
 ````json
 Client.Typing.Settings {
+  "listen": true,
   "repeat": 10,
   "idle": 10
 }
@@ -62,8 +64,13 @@ Client.Typing.Settings {
 
 | Property | Type    | Required     | Description |
 | -------- | ------- | ------------ | ----------- |
+| listen   | boolean | **Optional** | Whether the server wants ``Client.Typing.State`` now. ``true`` when absent |
 | repeat   | integer | **Optional** | Seconds between repeats while the player goes on typing. 10 when absent |
 | idle     | integer | **Optional** | Seconds without a keystroke after which the client reports that typing stopped. 10 when absent. A game with long poses may ask for more |
+
+A server that takes part sends ``Settings`` even when it has nothing to change from the defaults, as ``Client.Typing.Settings {}``.
+
+A later ``Settings`` replaces the earlier one. With ``listen: false``, the client stops sending ``Client.Typing.State`` until a ``Settings`` with ``listen: true`` (or without ``listen``) arrives; it need not send a final ``is: false``, since the server has stopped listening. When the server listens again, a client whose player is typing reports it as a new stretch.
 
 A client ignores properties it does not know, so later versions can add settings.
 
@@ -131,6 +138,7 @@ The server tracks, for each connection, whether it is typing, its ``since``, and
 - The server sends ``is: true`` when the first of a player's connections starts, and again on each repeat from any of them. ``since`` is the earliest among the connections typing in that scope.
 - The server sends ``is: false`` when the last of them stops.
 - A connection that closes, or that is not heard from for ``ttl`` seconds, stops typing.
+- When the server sends ``listen: false``, every connection it sent that to stops typing, and the server sends ``is: false`` for the players that leaves with none.
 - The server leaves out players who cannot see the typer (for example, because the typer is hidden), and players the typer could not speak to (for example, because of an ignore list). The typer is never told about themselves.
 - The server ignores ``Client.Typing.State`` from a connection with no player logged in.
 - The server limits how often it relays ``Client.Typing.State`` from one connection, so a client that starts and stops in a loop cannot flood a scope. About one change a second is plenty.
@@ -170,6 +178,20 @@ Every scope shares these fields:
 | ttl      | integer | **Mandatory** with ``is: true`` | How many seconds the receiving client keeps showing this entry without hearing about the same typer again. Left out with ``is: false`` |
 
 A scope may add a field naming which one it is, such as a room or a channel.
+
+### Listen
+
+A client tells the server whether it wants a scope's events with that scope's ``Listen``, for example because its player turned off seeing who types on channels:
+
+````json
+Client.Typing.Channel.Listen false
+````
+
+- The body is a boolean. A client that lists a scope and never sends ``Listen`` is listening.
+- With ``false``, the server stops sending that scope's ``Event`` to this connection. It goes on sending the scope's ``Prefixes``, so the client can still report its own typing there.
+- With ``true``, the server sends that scope's ``Event`` again. It may follow with an entry for each player typing in that scope now, so the client does not wait for their next repeat.
+- ``Listen`` is about what this connection hears. It changes nothing about whether the player's own typing is reported, which is up to the client sending ``Client.Typing.State``.
+- It lasts for the connection. A client that reconnects sends it again.
 
 ## Client.Typing.Local
 
@@ -315,7 +337,7 @@ The same ``Client.Typing.State`` message can produce both a ``Client.Typing.Loca
 
 ## Booleans
 
-Send ``is`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0``, and the strings ``"true"`` and ``"false"``, as some MUD drivers write them. Anything else is unreadable, and an absent value is never read as ``false``.
+Send ``is``, ``listen`` and the body of ``Listen`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0``, and the strings ``"true"`` and ``"false"``, as some MUD drivers write them. Anything else is unreadable, and an absent value is never read as ``false``.
 
 ## Client behaviour
 
@@ -338,5 +360,6 @@ Send ``is`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0
 ## Privacy
 
 - An entry describes a player, not a connection: nothing in it shows how many connections a player has.
-- Whether to send typing, and whether to show it, is the client's choice. A client that supports the package may give the player a setting for each, and acts on it itself: by not sending ``Client.Typing.State``, and by not showing what arrives.
+- Whether to send typing, and whether to hear it, is the client's choice. A client that supports the package may give the player a setting for each, and acts on it by not sending ``Client.Typing.State``, and by sending ``Listen false`` for the scopes the player does not want to hear.
+- A server keeps a client's ``Listen`` to itself: it does not tell other players who has turned typing off.
 - A server must not tell a player about a typer they could not otherwise see. A typer who becomes hidden mid-sentence may stay shown to others until their ``ttl`` runs out.
