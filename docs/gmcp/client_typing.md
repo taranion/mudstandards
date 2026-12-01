@@ -124,7 +124,8 @@ Client.Typing.Local [
     "session": "3f9c0a1e7b2d4c55",
     "is": true,
     "since": 1764371000000,
-    "ttl": 30
+    "ttl": 30,
+    "room": "#1234"
   }
 ]
 ````
@@ -149,6 +150,13 @@ Each entry in the list:
 | is       | boolean | **Mandatory** | ``true`` if this connection is typing, ``false`` if it stopped |
 | since    | integer | **Mandatory** with ``is: true`` | When this stretch of typing started, in milliseconds since 1970-01-01 UTC. Left out with ``is: false`` |
 | ttl      | integer | **Mandatory** with ``is: true`` | How many seconds the receiving client keeps showing this entry without hearing about the same session again. Left out with ``is: false`` |
+| room     | string  | **Mandatory** | The room the typer and the receiving player share, as an opaque string. See [room](#room) |
+
+### room
+
+``room`` names the room the entry belongs to, so a client can tell this room's typers from those of a room its player has left, even when messages cross a move.
+
+Use the identifier the server already gives the room elsewhere, such as ``num`` in ``Room.Info`` (written as a string) or ``id`` in ``mudstd.room``, so a client can match the two. A server that keeps room numbers private, for example to discourage automapping, may send any value that stays the same for that room, such as a salted hash.
 
 ### What the server sends, and when
 
@@ -178,7 +186,7 @@ The server passes ``since`` on unchanged when it is a whole number no more than 
 Client.Typing.<Context>
 ````
 
-The server decides which contexts a message reaches, from what it knows about the typer, and sends one message per context. Each context adds whatever field a client needs to tell it apart from another of the same kind, alongside the fields above.
+The server decides which contexts a message reaches, from what it knows about the typer, and sends one message per context. Every context shares the fields ``name``, ``id``, ``session``, ``is``, ``since`` and ``ttl``, and adds one naming which one it is, as ``Local`` does with ``room``.
 
 A client keeps a separate list of typers for each context it understands, and ignores contexts it does not.
 
@@ -256,7 +264,7 @@ A server adding a context should:
 
 - Name it for where the receiving player sees the typing, in the same style: ``Client.Typing.Group`` for a party. Never ``Recommended`` or ``State``.
 - Add a field naming which one (a channel name, a group id), so a client with several open can sort the entries.
-- Keep the entry fields above unchanged, so one client parser reads every context.
+- Keep the shared fields (``name``, ``id``, ``session``, ``is``, ``since``, ``ttl``) unchanged, so one client parser reads every context.
 
 ## Booleans
 
@@ -269,7 +277,7 @@ Send ``is`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0
 - On each entry with ``is: true``, reset that session's expiry to now plus ``ttl``.
 - On an empty list, remove every entry for that context.
 - Drop every ``Client.Typing.Channel`` entry for a channel that leaves ``Comm.Channel.List``.
-- Drop every ``Client.Typing.Local`` entry when the player changes rooms, even without an empty list, since the old room no longer reports to them.
+- On a ``Client.Typing.Local`` entry whose ``room`` differs from the entries held, drop the held entries first: the player has moved, and the old room no longer reports to them. A client that also reads a room package drops them as soon as that package reports the move.
 - Drop every entry when the connection closes.
 - Treat a malformed entry (no ``session``, no ``id``, or ``is`` unreadable) as absent.
 - Cap ``ttl`` (a few minutes is plenty) and the number of entries kept, and remove control and bidirectional-override characters from ``name`` before showing it.
