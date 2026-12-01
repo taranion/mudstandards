@@ -210,6 +210,10 @@ A server adding a context should:
 - Add a field naming which one (a channel name, a group id), so a client with several open can sort the entries.
 - Keep the entry fields above unchanged, so one client parser reads every context.
 
+## Booleans
+
+Send ``is`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0``, and the strings ``"true"`` and ``"false"``, as some MUD drivers write them. Anything else is unreadable, and an absent value is never read as ``false``.
+
 ## Client behaviour
 
 - Key entries by context, ``id`` and ``session``. A player shows as typing while any of their sessions in that context has ``is: true`` and has not passed its ``ttl``. This shows a player with two connections once, and keeps them shown until both have stopped.
@@ -218,7 +222,7 @@ A server adding a context should:
 - On an empty list, remove every entry for that context.
 - Drop every ``Client.Typing.Local`` entry when the player changes rooms, even without an empty list, since the old room no longer reports to them.
 - Drop every entry when the connection closes.
-- Treat a malformed entry (no ``session``, no ``id``, or ``is`` not a boolean) as absent.
+- Treat a malformed entry (no ``session``, no ``id``, or ``is`` unreadable) as absent.
 - Cap ``ttl`` (a few minutes is plenty) and the number of entries kept, and remove control and bidirectional-override characters from ``name`` before showing it.
 
 ### Showing it
