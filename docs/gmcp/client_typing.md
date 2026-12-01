@@ -43,7 +43,7 @@ A server that takes part supports ``Local``. ``Channel`` is optional. ``Global``
 3. The client sends ``Client.Typing.State`` only after it has received ``Client.Typing.Settings`` on this connection. A server that never sends it is never told when the player types.
 4. The server sends a scope's messages only to clients that list that scope. Listing ``Client.Typing`` alone turns on no scope.
 
-A client that stops showing a scope mid-session, for example because the player turned it off, may send ``Core.Supports.Remove [ "Client.Typing.Channel" ]`` so the server stops sending messages it would only discard. This changes only what the server sends: the client may still send ``Client.Typing.State``. Removing ``Client.Typing.Channel`` also stops ``Client.Typing.Channel.Prefixes``, so the client stops reporting channel lines.
+Listing a scope says the client supports it, not that the player wants to see it. A client whose player turns typing off keeps the scope listed and simply does not show what arrives.
 
 ## Client.Typing.Settings
 
@@ -338,5 +338,5 @@ Send ``is`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0
 ## Privacy
 
 - An entry describes a player, not a connection: nothing in it shows how many connections a player has.
-- Whether to send typing, and whether to show it, is the client's choice. It opts in by listing the package and each scope, and may give the player a setting for each.
+- Whether to send typing, and whether to show it, is the client's choice. A client that supports the package may give the player a setting for each, and acts on it itself: by not sending ``Client.Typing.State``, and by not showing what arrives.
 - A server must not tell a player about a typer they could not otherwise see. A typer who becomes hidden mid-sentence may stay shown to others until their ``ttl`` runs out.
