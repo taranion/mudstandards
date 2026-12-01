@@ -11,7 +11,7 @@ This is a proposal and request for comments only.
 
 Many chat programs show "Wren is typing..." while someone writes a reply. Roleplay on a MUD has the same need, more so: a pose can take minutes to write, and the others waiting on it cannot tell whether someone is writing or has gone quiet.
 
-This package lets a client say when its player starts and stops typing, and lets the server tell other clients who is typing in a given context. The room the player stands in is one context (``Client.Typing.Local``). A server can define others, such as a scene, a channel or a group, without changing the client's side of the protocol.
+This package lets a client say when its player starts and stops typing, and lets the server tell other clients who is typing in a given context. The room the player stands in is the default context, ``Client.Typing.Local``, and every server that takes part sends it. A server can add others, such as a channel, a scene or a group.
 
 The server keeps no typing state. It relays what one client says to the clients that should hear it, using what it already knows about rooms and connections, and every entry it sends carries its own expiry, so a typer whose connection drops without a word disappears on their own.
 
@@ -21,9 +21,10 @@ The server keeps no typing state. It relays what one client says to the clients 
 | ---------------------------- | ---------------- | ------- |
 | ``Client.Typing.Recommended`` | server to client | The server takes part, and how it suggests the client report |
 | ``Client.Typing.State``       | client to server | The player started, is still, or stopped typing |
-| ``Client.Typing.<Context>``   | server to client | Who started or stopped typing in one context, such as ``Client.Typing.Local`` |
+| ``Client.Typing.Local``       | server to client | Who in the player's room started or stopped typing. The default context |
+| ``Client.Typing.<Context>``   | server to client | The same, for another context, such as ``Client.Typing.Channel`` |
 
-``Recommended`` and ``State`` are reserved. Every other name under ``Client.Typing`` is a context.
+``Recommended`` and ``State`` are reserved. Every other name under ``Client.Typing`` is a context. A server that takes part sends ``Local``; every other context is optional.
 
 ## Starting
 
@@ -91,8 +92,9 @@ Client.Typing.State {
 | -------- | ------- | ------------- | ----------- |
 | is       | boolean | **Mandatory** | ``true`` while the player is typing, ``false`` when they stopped |
 | since    | integer | **Mandatory** with ``is: true`` | When this stretch of typing started, in milliseconds since 1970-01-01 UTC. The same value on every repeat until typing stops. Left out with ``is: false`` |
+| channel  | string  | **Optional**  | The channel the line is going to, when the player is writing on one. See [Client.Typing.Channel](#example-clienttypingchannel) |
 
-A server ignores properties it does not know. A later version may add one naming where the line is going, such as a channel, so a server can tell only that context.
+A server ignores properties it does not know.
 
 ### When to send
 
@@ -109,6 +111,8 @@ That is up to the client. It may report every line, only lines starting with one
 ## Client.Typing.Local
 
 Sent by the server to tell a client who in its player's room started or stopped typing. The context is the room the receiving player is in.
+
+This is the default context. Every server that takes part sends it, and a client that shows only one context shows this one.
 
 ### Example
 
@@ -148,7 +152,7 @@ Each entry in the list:
 
 ### What the server sends, and when
 
-- When a client sends ``Client.Typing.State``, the server sends one entry to every other connected player in the typer's room who should see it. It leaves out players who cannot see the typer (for example, because the typer is hidden), and players the typer could not speak to (for example, because of an ignore list). The typer is never told about themselves.
+- When a client sends ``Client.Typing.State`` without ``channel``, the server sends one entry to every other connected player in the typer's room who should see it. It leaves out players who cannot see the typer (for example, because the typer is hidden), and players the typer could not speak to (for example, because of an ignore list). The typer is never told about themselves.
 - When a player leaves a room, the server sends ``is: false`` for each of their connections to the players in the room they left. Their client's next repeat announces them in the new room.
 - When a connection closes, the server sends ``is: false`` for it to the room.
 - The server ignores ``Client.Typing.State`` from a connection with no player logged in.
@@ -168,15 +172,59 @@ The server passes ``since`` on unchanged when it is a whole number no more than 
 
 ## Other contexts
 
-``Client.Typing.Local`` is one context. A server can tell clients about typing in other places a player writes, by sending the same entries under another name:
+``Client.Typing.Local`` is the default context. A server can tell clients about typing in other places a player writes, by sending the same entries under another name:
 
 ````
 Client.Typing.<Context>
 ````
 
-The client's side does not change: it sends ``Client.Typing.State`` as before. The server decides which contexts a message reaches, from what it knows about the typer, and sends one message per context. Each context adds whatever field a client needs to tell it apart from another of the same kind, alongside the fields above.
+The server decides which contexts a message reaches, from what it knows about the typer, and sends one message per context. Each context adds whatever field a client needs to tell it apart from another of the same kind, alongside the fields above.
 
 A client keeps a separate list of typers for each context it understands, and ignores contexts it does not.
+
+### Example: Client.Typing.Channel
+
+A channel is heard by its listeners wherever they stand, so typing on one belongs to the channel, not the room. The server cannot tell from ``Client.Typing.State`` alone that a line is going to a channel, so here the client says so, with ``channel``.
+
+This context is meant to be used alongside the ``Comm.Channel`` package from Iron Realms, which most clients already read. ``Comm.Channel.List`` gives each channel a ``name`` and the ``command`` that talks on it, so a client can tell from the input line which channel it is going to, and the same ``name`` comes back in ``Comm.Channel.Text``.
+
+The client sends the channel's ``name`` in ``Client.Typing.State``:
+
+````json
+Client.Typing.State {
+  "is": true,
+  "since": 1764371000000,
+  "channel": "newbie"
+}
+````
+
+The server sends ``Client.Typing.Channel`` to the channel's other listeners, and to no other context: the room and the scene do not see a line going to a channel. Each entry adds the channel's name:
+
+````json
+Client.Typing.Channel [
+  {
+    "name": "Wren",
+    "id": "#12:1764000000",
+    "session": "3f9c0a1e7b2d4c55",
+    "is": true,
+    "since": 1764371000000,
+    "ttl": 30,
+    "channel": "newbie"
+  }
+]
+````
+
+| Property | Type   | Required      | Description |
+| -------- | ------ | ------------- | ----------- |
+| channel  | string | **Mandatory** | The channel's ``name``, as ``Comm.Channel.List`` gives it. A client uses it to show the typer beside that channel and to drop entries for a channel its player has left |
+
+Rules for ``channel`` in ``Client.Typing.State``:
+
+- The client sends it only for a channel named in the latest ``Comm.Channel.List`` on this connection. A server that does not send ``Comm.Channel.List`` is never told about channel typing.
+- ``is: false`` carries the same ``channel`` as the ``is: true`` it ends, so the server, which keeps no typing state, knows which context to tell.
+- When the line moves to another channel, or off a channel, the client ends the old stretch with ``is: false`` and starts a new one with a new ``since``.
+- The server ignores a ``channel`` its player cannot speak on, and sends nothing for that message.
+- Tells go to one person, and ``Comm.Channel.List`` does not list them, so this context does not cover them.
 
 ### Example: Client.Typing.CurrentScene
 
@@ -206,7 +254,7 @@ The same ``Client.Typing.State`` message from one client can produce both a ``Cl
 
 A server adding a context should:
 
-- Name it for where the receiving player sees the typing, in the same style: ``Client.Typing.Channel`` for a channel, ``Client.Typing.Group`` for a party. Never ``Recommended`` or ``State``.
+- Name it for where the receiving player sees the typing, in the same style: ``Client.Typing.Group`` for a party. Never ``Recommended`` or ``State``.
 - Add a field naming which one (a channel name, a group id), so a client with several open can sort the entries.
 - Keep the entry fields above unchanged, so one client parser reads every context.
 
@@ -220,6 +268,7 @@ Send ``is`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0
 - On ``is: false`` for a session, remove that session's entry.
 - On each entry with ``is: true``, reset that session's expiry to now plus ``ttl``.
 - On an empty list, remove every entry for that context.
+- Drop every ``Client.Typing.Channel`` entry for a channel that leaves ``Comm.Channel.List``.
 - Drop every ``Client.Typing.Local`` entry when the player changes rooms, even without an empty list, since the old room no longer reports to them.
 - Drop every entry when the connection closes.
 - Treat a malformed entry (no ``session``, no ``id``, or ``is`` unreadable) as absent.
