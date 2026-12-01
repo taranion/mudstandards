@@ -223,11 +223,12 @@ Every subpackage other than the reserved ones is a scope, with the same commands
 | Message                            | Direction        | Purpose |
 | ---------------------------------- | ---------------- | ------- |
 | ``Client.Typing.<Scope>.Prefixes`` | server to client | Lines that count as typing in that scope |
+| ``Client.Typing.<Scope>.Pattern``  | server to client | A regular expression for more lines that count, in addition to ``Prefixes``. Optional |
 | ``Client.Typing.<Scope>.State``    | client to server | The player started, is still, or stopped typing a line going to that scope |
 | ``Client.Typing.<Scope>.Listen``   | client to server | Whether the client wants that scope's events |
 | ``Client.Typing.<Scope>.Event``    | server to client | Who started or stopped typing in that scope |
 
-A scope the client types into (``Local``, ``Channel``) has all four. A scope the server works out for itself (``Global``, ``CurrentScene``) has only ``Event`` and ``Listen``.
+A scope the client types into (``Local``, ``Channel``) has all of them. A scope the server works out for itself (``Global``, ``CurrentScene``) has only ``Event`` and ``Listen``.
 
 Every scope is turned on the same way as ``Local`` in [Starting](#starting): the client lists it in ``Core.Supports``, the server answers with that scope's ``Prefixes`` if it has any, and the server sends a scope's messages only to clients that list it. Listing ``Client.Typing.Local`` does not turn on any other scope, and neither does listing ``Client.Typing``.
 
@@ -251,9 +252,32 @@ These names have a fixed meaning under ``Client.Typing``. A server never uses th
 | ``Local`` | Scope | The room the receiving player is in |
 | ``Channel`` | Scope | Channels the receiving player listens to |
 | ``Global`` | Scope | Everyone in the game |
-| ``Prefixes``, ``State``, ``Listen``, ``Event`` | Commands | The four commands of a scope, as in the table above. A scope does not use them for anything else, and does not name a scope after them |
+| ``Prefixes``, ``Pattern``, ``State``, ``Listen``, ``Event`` | Commands | The commands of a scope, as in the table above. A scope does not use them for anything else, and does not name a scope after them |
 
 Every other name under ``Client.Typing`` is free for a server to use as a further scope, such as ``CurrentScene``.
+
+### Pattern
+
+A server whose commands a list of prefixes cannot describe well can send a regular expression as well as ``Prefixes``. A line counts if it starts with one of the prefixes or matches the pattern. Every line counts only when both are empty.
+
+````json
+Client.Typing.Local.Pattern "^(say|pose|emit)\\b|^[\":;]"
+````
+
+For ``Channel``, one item per channel, beside ``Channel.Prefixes``:
+
+````json
+Client.Typing.Channel.Pattern [
+  { "channel": "newbie", "pattern": "^\\+?(newbie|nb)\\b" }
+]
+````
+
+- The pattern must start with ``^``, so it matches from the start of the line, as a prefix does. Every alternative at the top level starts with ``^``.
+- It must not contain an end anchor (``$``, ``\z`` or ``\Z``). It describes how a line starts, and the player has not finished typing it.
+- Write it in the syntax common to ECMAScript and PCRE, without lookbehind or backreferences. The client matches it ignoring case, so the pattern carries no flags.
+- The server sends it once the client lists the scope, and again whenever it changes. An empty string, or no ``Pattern`` at all, adds nothing.
+- A client that does not support ``Pattern`` uses ``Prefixes`` alone, so a server that sends a pattern still sends prefixes for the lines they can describe. An empty ``Prefixes`` means "any line" to such a client.
+- A client ignores a pattern that breaks these rules or that it cannot compile, and uses ``Prefixes`` alone. It caps the pattern's length and the time spent matching, since the pattern comes from the server.
 
 ### Listen
 
