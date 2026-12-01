@@ -32,7 +32,6 @@ A simple client lists ``Client.Typing 1`` and ``Client.Typing.Local 1``.
 
 | Feature | Messages | When the other side is simple |
 | ------- | -------- | ----------------------------- |
-| The server stops and starts listening | ``listen`` in ``Client.Typing.Settings`` | A simple server never sends it, and absent means ``true`` |
 | The client stops and starts hearing a scope | ``Client.Typing.<Scope>.Listen`` | A simple client never sends it, and a client that never sends it is listening. A simple server ignores it, and the client does not show what arrives |
 | Channels | ``Client.Typing.Channel.Prefixes``, ``.State``, ``.Event`` | A simple client does not list ``Client.Typing.Channel``, so it gets none of them; a channel line it counts as typing is reported to the room, which is one reason to count only the server's ``Local.Prefixes``. A simple server sends no ``Prefixes``, so an advanced client never reports a channel |
 | The whole game | ``Client.Typing.Global.Event`` | Sent only to clients that list ``Client.Typing.Global``, and only by a game that turns it on |
@@ -44,7 +43,7 @@ The package is ``Client.Typing``. Each scope is a subpackage.
 
 | Message                            | Direction        | Purpose |
 | ---------------------------------- | ---------------- | ------- |
-| ``Client.Typing.Settings``         | server to client | The server takes part, whether it is listening, and how often the client should report |
+| ``Client.Typing.Settings``         | server to client | The server takes part, and how often the client should report |
 | ``Client.Typing.<Scope>.Prefixes`` | server to client | Lines the server suggests reporting into that scope |
 | ``Client.Typing.<Scope>.State``    | client to server | The player started, is still, or stopped typing a line going to that scope |
 | ``Client.Typing.<Scope>.Listen``   | client to server | Whether the client wants that scope's events |
@@ -61,10 +60,10 @@ The package is ``Client.Typing``. Each scope is a subpackage.
    ````
 
 2. A server that takes part answers ``Client.Typing 1`` with ``Client.Typing.Settings``, and each scope it supports with that scope's ``Prefixes``, if it has one.
-3. The client sends a ``State`` only after it has received ``Client.Typing.Settings`` on this connection, and only while the latest one is listening. A server that never sends it is never told when the player types.
+3. The client sends a ``State`` only after it has received ``Client.Typing.Settings`` on this connection. A server that never sends it is never told when the player types.
 4. The server sends a scope's messages only to clients that list that scope. Listing ``Client.Typing`` alone turns on no scope.
 
-Listing a scope says the client supports it, not that the player wants to see it. Each side says what it wants with a message of its own: the server with ``listen`` in ``Client.Typing.Settings``, the client with ``Client.Typing.<Scope>.Listen``. Both can change their minds at any time during the session.
+Listing a scope says the client supports it, not that the player wants to see it. A client says what it wants to hear with ``Client.Typing.<Scope>.Listen``, and can change its mind at any time during the session. A server that does not want typing does not support the package, and never sends ``Client.Typing.Settings``.
 
 ## Client.Typing.Settings
 
@@ -74,7 +73,6 @@ Sent by the server once the client lists ``Client.Typing``, and again whenever t
 
 ````json
 Client.Typing.Settings {
-  "listen": true,
   "repeat": 10,
   "idle": 10
 }
@@ -84,13 +82,12 @@ Client.Typing.Settings {
 
 | Property | Type    | Required     | Description |
 | -------- | ------- | ------------ | ----------- |
-| listen   | boolean | **Optional** | Whether the server wants ``State`` now. ``true`` when absent |
 | repeat   | integer | **Optional** | Seconds between repeats while the player goes on typing. 10 when absent |
 | idle     | integer | **Optional** | Seconds without a keystroke after which the client reports that typing stopped. 10 when absent. A game with long poses may ask for more |
 
 A server that takes part sends ``Settings`` even when it has nothing to change from the defaults, as ``Client.Typing.Settings {}``.
 
-A later ``Settings`` replaces the earlier one. With ``listen: false``, the client stops sending ``State`` until a ``Settings`` with ``listen: true`` (or without ``listen``) arrives; it need not send a final ``is: false``, since the server has stopped listening. When the server listens again, a client whose player is typing reports it as a new stretch.
+A later ``Settings`` replaces the earlier one.
 
 A client ignores properties it does not know, so later versions can add settings.
 
@@ -147,7 +144,6 @@ The server tracks, for each connection, the scope it is typing in, its ``since``
 - The server sends ``is: true`` when the first of a player's connections starts, and again on each repeat from any of them. ``since`` is the earliest among the connections typing in that scope.
 - The server sends ``is: false`` when the last of them stops.
 - A connection that closes, or that is not heard from for ``ttl`` seconds, stops typing.
-- When the server sends ``listen: false``, every connection it sent that to stops typing, and the server sends ``is: false`` for the players that leaves with none.
 - The server works out the scopes the client does not type into: ``Global`` from typing in any scope, ``CurrentScene`` from typing in the room.
 - The server leaves out players who cannot see the typer (for example, because the typer is hidden), and players the typer could not speak to (for example, because of an ignore list). The typer is never told about themselves.
 - The server ignores ``State`` from a connection with no player logged in.
@@ -362,7 +358,7 @@ The same ``Client.Typing.Local.State`` can produce both a ``Client.Typing.Local.
 
 ## Booleans
 
-Send ``is``, ``listen`` and the body of ``Listen`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0``, and the strings ``"true"`` and ``"false"``, as some MUD drivers write them. Anything else is unreadable, and an absent value is never read as ``false``.
+Send ``is`` and the body of ``Listen`` as JSON ``true`` or ``false``. On reading, also accept ``1`` and ``0``, and the strings ``"true"`` and ``"false"``, as some MUD drivers write them. Anything else is unreadable, and an absent value is never read as ``false``.
 
 ## Client behaviour
 
