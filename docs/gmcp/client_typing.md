@@ -202,7 +202,7 @@ Send ``is``, and the body of ``Listen`` in the advanced implementation, as JSON 
 
 ## Advanced implementation
 
-Each feature below is optional. The table says what happens when the other side does not implement it.
+Each feature below is optional. Every scope is listed in ``Core.Supports`` the same way as ``Local``. The table says what happens when the other side does not implement it.
 
 | Feature | Messages | When the other side is simple |
 | ------- | -------- | ----------------------------- |
@@ -224,11 +224,13 @@ Every subpackage other than ``Settings`` is a scope, with the same commands:
 
 A scope the client types into (``Local``, ``Channel``) has all four. A scope the server works out for itself (``Global``, ``CurrentScene``) has only ``Event`` and ``Listen``.
 
-A client lists each scope it supports:
+Every scope is turned on the same way as ``Local`` in [Starting](#starting): the client lists it in ``Core.Supports``, the server answers with that scope's ``Prefixes`` if it has any, and the server sends a scope's messages only to clients that list it. Listing ``Client.Typing.Local`` does not turn on any other scope, and neither does listing ``Client.Typing``.
 
 ````
-Core.Supports.Add [ "Client.Typing 1", "Client.Typing.Local 1", "Client.Typing.Channel 1" ]
+Core.Supports.Add [ "Client.Typing 1", "Client.Typing.Local 1", "Client.Typing.Channel 1", "Client.Typing.Global 1", "Client.Typing.CurrentScene 1" ]
 ````
+
+``Core.Supports.Remove [ "Client.Typing.Channel" ]`` takes a scope back out, for a client that no longer supports it. A client that supports a scope but whose player does not want to see it keeps it listed and sends ``Listen false``.
 
 The client reports into the scope the line is going to: a line that matches a channel's prefixes goes to ``Client.Typing.Channel.State``, and any other line that counts as typing goes to ``Client.Typing.Local.State``. A connection types one line at a time, so a ``State`` in one scope ends that connection's typing in any other; the client need not send ``is: false`` to the old one. When the line moves to another scope, the client starts a new stretch there, with a new ``since``.
 
