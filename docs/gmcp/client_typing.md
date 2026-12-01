@@ -22,7 +22,7 @@ The [simple implementation](#simple-implementation) covers typing in the room, a
 | Message                          | Direction        | Purpose |
 | -------------------------------- | ---------------- | ------- |
 | ``Client.Typing.Settings``       | server to client | The server takes part, and how often the client should report |
-| ``Client.Typing.Local.Prefixes`` | server to client | Commands the server suggests counting as typing in the room. Optional |
+| ``Client.Typing.Local.Prefixes`` | server to client | Commands that count as typing in the room. Without it, every line counts |
 | ``Client.Typing.Local.State``    | client to server | The player started, is still, or stopped typing a line going to the room |
 | ``Client.Typing.Local.Event``    | server to client | Who in the player's room started or stopped typing |
 
@@ -36,7 +36,7 @@ The [simple implementation](#simple-implementation) covers typing in the room, a
    Core.Supports.Add [ "Client.Typing 1", "Client.Typing.Local 1" ]
    ````
 
-2. A server that takes part answers ``Client.Typing 1`` with ``Client.Typing.Settings``, and ``Client.Typing.Local 1`` with ``Client.Typing.Local.Prefixes``, if it has any to suggest.
+2. A server that takes part answers ``Client.Typing 1`` with ``Client.Typing.Settings``, and ``Client.Typing.Local 1`` with ``Client.Typing.Local.Prefixes``, if it wants only some lines reported.
 3. The client sends ``Client.Typing.Local.State`` only after it has received ``Client.Typing.Settings`` on this connection. A server that does not want typing does not support the package, never sends ``Settings``, and is never told when the player types.
 4. The server sends a scope's messages only to clients that list that scope. Listing ``Client.Typing`` alone turns on no scope.
 
@@ -62,7 +62,7 @@ A server that takes part sends ``Settings`` even when it has nothing to change f
 
 ### Client.Typing.Local.Prefixes
 
-Sent by the server once the client lists ``Client.Typing.Local``, and again whenever the list changes. It lists the commands the server suggests counting as typing in the room, usually the ones other players see, such as ``say`` and ``pose``. A line counts if it starts with one of them, ignoring case. An empty list, or no list, means the server has no suggestion. The client still decides what counts.
+Sent by the server once the client lists ``Client.Typing.Local``, and again whenever the list changes. It lists the commands that count as typing in the room, usually the ones other players see, such as ``say`` and ``pose``. A line counts if it starts with one of them, ignoring case. An empty list, or no list, means the server wants to hear about any line. See [Which lines count](#which-lines-count).
 
 ````json
 Client.Typing.Local.Prefixes ["say ", "pose ", "\"", ":", ";"]
@@ -106,7 +106,12 @@ A client does not send a message per keystroke, and never reports while its inpu
 
 #### Which lines count
 
-That is up to the client. It may report every line, only lines starting with one of the server's prefixes, or follow its own rule, and may let the player choose. Speech and poses are the usual choice. Commands such as ``look`` or ``inventory`` usually are not.
+A client should use the server's prefixes. The server knows its own commands, and its list keeps commands such as ``look`` or ``inventory`` from showing as typing.
+
+- If the list has prefixes, report a line only when it starts with one of them.
+- If the list is empty, or the server sent none, the server wants to hear about any line, so report every line the player types.
+
+A client that has a good reason to use its own rule may do so, and may let the player choose, but should not report lines the server's list leaves out.
 
 ### Client.Typing.Local.Event
 
@@ -207,7 +212,7 @@ Each feature below is optional. Every scope is listed in ``Core.Supports`` the s
 | Feature | Messages | When the other side is simple |
 | ------- | -------- | ----------------------------- |
 | The client stops and starts hearing a scope | ``Client.Typing.<Scope>.Listen`` | A simple client never sends it, and a client that never sends it is listening. A simple server ignores it, and the client does not show what arrives |
-| Channels | ``Client.Typing.Channel.Prefixes``, ``.State``, ``.Event`` | A simple client does not list ``Client.Typing.Channel``, so it gets none of them. If it counts a channel line as typing, it reports that line to the room. Counting only the server's ``Local.Prefixes`` avoids this. A simple server sends no ``Prefixes``, so an advanced client never reports a channel |
+| Channels | ``Client.Typing.Channel.Prefixes``, ``.State``, ``.Event`` | A simple client does not list ``Client.Typing.Channel``, so it gets none of them. A channel line it counts as typing is reported to the room, so a server that offers channels should send ``Local.Prefixes``, which keeps channel commands out. A simple server sends no ``Prefixes``, so an advanced client never reports a channel |
 | The whole game | ``Client.Typing.Global.Event`` | Sent only to clients that list ``Client.Typing.Global``, and only by a game that turns it on |
 | Further scopes | ``Client.Typing.<Scope>.Event``, such as ``CurrentScene`` | Sent only to clients that list the scope |
 
@@ -217,7 +222,7 @@ Every subpackage other than the reserved ones is a scope, with the same commands
 
 | Message                            | Direction        | Purpose |
 | ---------------------------------- | ---------------- | ------- |
-| ``Client.Typing.<Scope>.Prefixes`` | server to client | Lines the server suggests reporting into that scope |
+| ``Client.Typing.<Scope>.Prefixes`` | server to client | Lines that count as typing in that scope |
 | ``Client.Typing.<Scope>.State``    | client to server | The player started, is still, or stopped typing a line going to that scope |
 | ``Client.Typing.<Scope>.Listen``   | client to server | Whether the client wants that scope's events |
 | ``Client.Typing.<Scope>.Event``    | server to client | Who started or stopped typing in that scope |
