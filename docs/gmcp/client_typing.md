@@ -17,15 +17,15 @@ The [simple implementation](#simple-implementation) covers typing in the room, a
 
 ## Names
 
-Every message name has up to three parts:
+GMCP names a message ``<package>.<subpackage>.<command>``, and the subpackage can be left out, as in ``Core.Ping``. Here:
 
 | Part       | Example         | What it is |
 | ---------- | --------------- | ---------- |
 | Package    | ``Client.Typing`` | This package. The client lists it in ``Core.Supports`` with a version |
-| Subpackage | ``Local``       | A scope, such as ``Local`` or ``Channel``, or the reserved ``Settings``. The client lists each scope in ``Core.Supports`` |
-| Command    | ``Event``       | What the message does within the subpackage: ``Prefixes``, ``State``, ``Event``, and in the advanced implementation ``Pattern`` and ``Listen`` |
+| Subpackage | ``Local``       | A scope, such as ``Local`` or ``Channel``. The client lists each scope in ``Core.Supports`` |
+| Command    | ``Event``       | What the message does: ``Settings`` on the package itself, and ``Prefixes``, ``State``, ``Event``, and in the advanced implementation ``Pattern`` and ``Listen``, on a scope |
 
-So ``Client.Typing.Local.Event`` is package ``Client.Typing``, subpackage ``Local``, command ``Event``. ``Settings`` has no command: the message is ``Client.Typing.Settings``.
+So ``Client.Typing.Local.Event`` is package ``Client.Typing``, subpackage ``Local``, command ``Event``. ``Client.Typing.Settings`` has no subpackage: it is package ``Client.Typing``, command ``Settings``.
 
 ## Simple implementation
 
@@ -38,7 +38,7 @@ So ``Client.Typing.Local.Event`` is package ``Client.Typing``, subpackage ``Loca
 | ``Client.Typing.Local.State``    | client to server | The player started, is still, or stopped typing a line going to the room |
 | ``Client.Typing.Local.Event``    | server to client | Who in the player's room started or stopped typing |
 
-``Settings`` belongs to the package and is reserved (see [Reserved names](#reserved-names)). ``Local`` is the scope for the room the receiving player is in. Every server that takes part supports it.
+``Settings`` is a command of the package itself, with no subpackage, and is reserved (see [Reserved names](#reserved-names)). ``Local`` is the scope for the room the receiving player is in. Every server that takes part supports it.
 
 ### Starting
 
@@ -234,7 +234,7 @@ Further scopes are listed in ``Core.Supports`` on their own, the same way as ``L
 
 ### Scopes
 
-Every subpackage other than the reserved ones is a scope, with the same commands:
+Every subpackage is a scope, with the same commands:
 
 | Message                            | Direction        | Purpose |
 | ---------------------------------- | ---------------- | ------- |
@@ -264,7 +264,7 @@ These names have a fixed meaning under ``Client.Typing``. A server never uses th
 
 | Name | Kind | Meaning |
 | ---- | ---- | ------- |
-| ``Settings`` | Subpackage | The package's own settings, sent by the server. The only subpackage that is not a scope, and the only one a client does not list in ``Core.Supports`` |
+| ``Settings`` | Command | The package's own settings, sent by the server as ``Client.Typing.Settings``. No scope is named ``Settings`` |
 | ``Local`` | Scope | The room the receiving player is in |
 | ``Channel`` | Scope | Channels the receiving player listens to |
 | ``Global`` | Scope | Everyone in the game |
