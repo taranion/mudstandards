@@ -26,7 +26,7 @@ The page has two parts. The [simple implementation](#simple-implementation) show
 | ``Client.Typing.Local.State``    | client to server | The player started, is still, or stopped typing a line going to the room |
 | ``Client.Typing.Local.Event``    | server to client | Who in the player's room started or stopped typing |
 
-``Settings`` belongs to the package. ``Local`` is a scope: the room the receiving player is in. Every server that takes part supports it, and a client that shows only one scope shows this one.
+``Settings`` belongs to the package and is reserved (see [Reserved names](#reserved-names)). ``Local`` is a scope: the room the receiving player is in. Every server that takes part supports it, and a client that shows only one scope shows this one.
 
 ### Starting
 
@@ -213,7 +213,7 @@ Each feature below is optional. Every scope is listed in ``Core.Supports`` the s
 
 ### Scopes
 
-Every subpackage other than ``Settings`` is a scope, with the same commands:
+Every subpackage other than the reserved ones is a scope, with the same commands:
 
 | Message                            | Direction        | Purpose |
 | ---------------------------------- | ---------------- | ------- |
@@ -235,6 +235,20 @@ Core.Supports.Add [ "Client.Typing 1", "Client.Typing.Local 1", "Client.Typing.C
 The client reports into the scope the line is going to: a line that matches a channel's prefixes goes to ``Client.Typing.Channel.State``, and any other line that counts as typing goes to ``Client.Typing.Local.State``. A connection types one line at a time, so a ``State`` in one scope ends that connection's typing in any other; the client need not send ``is: false`` to the old one. When the line moves to another scope, the client starts a new stretch there, with a new ``since``.
 
 The server tracks the scope each connection is typing in, and anything the scope adds, such as the channel, and reports each player once per scope, as in the simple implementation. It works out the scopes the client does not type into: ``Global`` from typing in any scope, ``CurrentScene`` from typing in the room.
+
+### Reserved names
+
+These names have a fixed meaning under ``Client.Typing``. A server never uses them for anything else.
+
+| Name | Kind | Meaning |
+| ---- | ---- | ------- |
+| ``Settings`` | Subpackage | The package's own settings, sent by the server. The only subpackage that is not a scope, and the only one a client does not list in ``Core.Supports`` |
+| ``Local`` | Scope | The room the receiving player is in |
+| ``Channel`` | Scope | Channels the receiving player listens to |
+| ``Global`` | Scope | Everyone in the game |
+| ``Prefixes``, ``State``, ``Listen``, ``Event`` | Commands | The four commands of a scope, as in the table above. A scope does not use them for anything else, and does not name a scope after them |
+
+Every other name under ``Client.Typing`` is free for a server to use as a further scope, such as ``CurrentScene``.
 
 ### Listen
 
@@ -338,7 +352,7 @@ Client.Typing.Global.Event [
 
 A server can add a scope for any other place a player writes, as a subpackage. A server adding one should:
 
-- Name it for where the receiving player sees the typing, in the same style. Never ``Settings``.
+- Name it for where the receiving player sees the typing, in the same style. Never one of the [reserved names](#reserved-names).
 - Add a field naming which one (a scene id, a group id), so a client with several open can sort the entries.
 - Keep the shared fields unchanged, so one client parser reads every scope.
 
