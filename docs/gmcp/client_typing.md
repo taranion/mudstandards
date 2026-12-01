@@ -15,6 +15,18 @@ With this package a client tells the server when its player starts and stops typ
 
 The [simple implementation](#simple-implementation) covers typing in the room, and is enough to take part. The [advanced implementation](#advanced-implementation) adds the other scopes and ``Listen``. Each advanced feature has a default for when the other side does not use it, so simple and advanced implementations work together.
 
+## Names
+
+Every message name has up to three parts:
+
+| Part       | Example         | What it is |
+| ---------- | --------------- | ---------- |
+| Package    | ``Client.Typing`` | This package. The client lists it in ``Core.Supports`` with a version |
+| Subpackage | ``Local``       | A scope, such as ``Local`` or ``Channel``, or the reserved ``Settings``. The client lists each scope in ``Core.Supports`` |
+| Command    | ``Event``       | What the message does within the subpackage: ``Prefixes``, ``State``, ``Event``, and in the advanced implementation ``Pattern`` and ``Listen`` |
+
+So ``Client.Typing.Local.Event`` is package ``Client.Typing``, subpackage ``Local``, command ``Event``. ``Settings`` has no command: the message is ``Client.Typing.Settings``.
+
 ## Simple implementation
 
 ### Messages
@@ -208,7 +220,7 @@ Send ``is``, and the body of ``Listen`` in the advanced implementation, as JSON 
 
 ## Advanced implementation
 
-The advanced implementation is version 2 of the package. A client that supports it lists ``Client.Typing 2`` instead of ``Client.Typing 1``, and a server that supports it says so with ``version`` in ``Client.Typing.Settings``. Each side uses ``Pattern`` and ``Listen`` only when the other has said version 2.
+The advanced implementation is version 2 of the package. A client that supports it lists ``Client.Typing 2`` instead of ``Client.Typing 1``, and a server that supports it says so with ``version`` in ``Client.Typing.Settings``. The version in use is the lower of the two: the version the client lists, and the server's ``version`` (1 when absent). Version 2 features are used only when both sides say 2. A version 2 server talking to a version 1 client leaves out the version 2 messages, and a version 2 client talking to a version 1 server does the same.
 
 Further scopes are listed in ``Core.Supports`` on their own, the same way as ``Local``, at version 1. The table says what happens when the other side does not implement a feature.
 
