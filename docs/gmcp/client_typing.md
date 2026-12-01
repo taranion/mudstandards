@@ -55,6 +55,7 @@ Client.Typing.Settings {
 
 | Property | Type    | Required     | Description |
 | -------- | ------- | ------------ | ----------- |
+| version  | integer | **Optional** | The highest version of the package the server supports: ``2`` for the [advanced implementation](#advanced-implementation). 1 when absent |
 | repeat   | integer | **Optional** | Seconds between repeats while the player goes on typing. 10 when absent |
 | idle     | integer | **Optional** | Seconds without a keystroke after which the client reports that typing stopped. 10 when absent. A game with long poses may ask for more |
 
@@ -207,11 +208,14 @@ Send ``is``, and the body of ``Listen`` in the advanced implementation, as JSON 
 
 ## Advanced implementation
 
-Each feature below is optional. Every scope is listed in ``Core.Supports`` the same way as ``Local``. The table says what happens when the other side does not implement it.
+The advanced implementation is version 2 of the package. A client that supports it lists ``Client.Typing 2`` instead of ``Client.Typing 1``, and a server that supports it says so with ``version`` in ``Client.Typing.Settings``. Each side uses ``Pattern`` and ``Listen`` only when the other has said version 2.
+
+Further scopes are listed in ``Core.Supports`` on their own, the same way as ``Local``, at version 1. The table says what happens when the other side does not implement a feature.
 
 | Feature | Messages | When the other side is simple |
 | ------- | -------- | ----------------------------- |
-| The client stops and starts hearing a scope | ``Client.Typing.<Scope>.Listen`` | A simple client never sends it, and a client that never sends it is listening. A simple server ignores it, and the client does not show what arrives |
+| A pattern in addition to prefixes | ``Client.Typing.<Scope>.Pattern`` | The server sends it only to a client that lists ``Client.Typing 2``. A version 1 client uses ``Prefixes`` alone |
+| The client stops and starts hearing a scope | ``Client.Typing.<Scope>.Listen`` | The client sends it only to a server whose ``Settings`` says version 2. A client that never sends it is listening. Against a version 1 server, the client does not show what arrives |
 | Channels | ``Client.Typing.Channel.Prefixes``, ``.State``, ``.Event`` | A simple client does not list ``Client.Typing.Channel``, so it gets none of them. A channel line it counts as typing is reported to the room, so a server that offers channels should send ``Local.Prefixes``, which keeps channel commands out. A simple server sends no ``Prefixes``, so an advanced client never reports a channel |
 | The whole game | ``Client.Typing.Global.Event`` | Sent only to clients that list ``Client.Typing.Global``, and only by a game that turns it on |
 | Further scopes | ``Client.Typing.<Scope>.Event``, such as ``CurrentScene`` | Sent only to clients that list the scope |
@@ -233,7 +237,7 @@ A scope the client types into (``Local``, ``Channel``) has all of them. A scope 
 Every scope is turned on the same way as ``Local`` in [Starting](#starting): the client lists it in ``Core.Supports``, the server answers with that scope's ``Prefixes`` if it has any, and the server sends a scope's messages only to clients that list it. Listing ``Client.Typing.Local`` does not turn on any other scope, and neither does listing ``Client.Typing``.
 
 ````
-Core.Supports.Add [ "Client.Typing 1", "Client.Typing.Local 1", "Client.Typing.Channel 1", "Client.Typing.Global 1", "Client.Typing.CurrentScene 1" ]
+Core.Supports.Add [ "Client.Typing 2", "Client.Typing.Local 1", "Client.Typing.Channel 1", "Client.Typing.Global 1", "Client.Typing.CurrentScene 1" ]
 ````
 
 ``Core.Supports.Remove [ "Client.Typing.Channel" ]`` takes a scope back out, for a client that no longer supports it. A client that supports a scope but whose player does not want to see it keeps it listed and sends ``Listen false``.
@@ -275,8 +279,8 @@ Client.Typing.Channel.Pattern [
 - The pattern must start with ``^``, so it matches from the start of the line, as a prefix does. Every alternative at the top level starts with ``^``.
 - It must not contain an end anchor (``$``, ``\z`` or ``\Z``). It describes how a line starts, and the player has not finished typing it.
 - Write it in the syntax common to ECMAScript and PCRE, without lookbehind or backreferences. The client matches it ignoring case, so the pattern carries no flags.
-- The server sends it once the client lists the scope, and again whenever it changes. An empty string, or no ``Pattern`` at all, adds nothing.
-- A client that does not support ``Pattern`` uses ``Prefixes`` alone, so a server that sends a pattern still sends prefixes for the lines they can describe. An empty ``Prefixes`` means "any line" to such a client.
+- The server sends it to clients that list ``Client.Typing 2``, once the client lists the scope and again whenever it changes. An empty string, or no ``Pattern`` at all, adds nothing.
+- A version 1 client never receives it and uses ``Prefixes`` alone, so a server that sends a pattern still sends prefixes for the lines they can describe. An empty ``Prefixes`` means "any line" to such a client.
 - A client ignores a pattern that breaks these rules or that it cannot compile, and uses ``Prefixes`` alone. It caps the pattern's length and the time spent matching, since the pattern comes from the server.
 
 ### Listen
@@ -287,7 +291,7 @@ A client tells the server whether it wants a scope's events with that scope's ``
 Client.Typing.Channel.Listen false
 ````
 
-- The body is a boolean. A client that lists a scope and never sends ``Listen`` is listening.
+- The body is a boolean. A client sends it only when it lists ``Client.Typing 2`` and the server's ``Settings`` says ``version`` 2. A client that lists a scope and never sends ``Listen`` is listening.
 - With ``false``, the server stops sending that scope's ``Event`` to this connection. It goes on sending the scope's ``Prefixes``, so the client can still report its own typing there.
 - With ``true``, the server sends that scope's ``Event`` again. It may follow with an entry for each player typing in that scope now, so the client does not wait for their next repeat.
 - ``Listen`` is about what this connection hears. It changes nothing about whether the player's own typing is reported, which is up to the client sending ``State``.
