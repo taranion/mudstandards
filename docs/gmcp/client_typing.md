@@ -9,11 +9,11 @@ This is a proposal and request for comments only.
 
 ## Motivation
 
-Many chat programs show "Wren is typing..." while someone writes a reply. Roleplay on a MUD has the same need, more so: a pose can take minutes to write, and the others waiting on it cannot tell whether someone is writing or has gone quiet.
+Many chat programs show "Wren is typing..." while someone writes a reply. Roleplay on a MUD needs it more. A pose can take minutes to write, and the players waiting for it cannot tell whether someone is writing or has gone quiet.
 
-This package lets a client say when its player starts and stops typing, and lets the server tell other clients who is typing, scope by scope. The room the player stands in is the default scope, ``Client.Typing.Local``. A server can add others, such as a channel, a scene or the whole game.
+With this package a client tells the server when its player starts and stops typing, and the server tells other clients who is typing. Each place a player can type to is a scope. The room is the default scope, ``Client.Typing.Local``. A server can add others, such as channels, a scene or the whole game.
 
-The page has two parts. The [simple implementation](#simple-implementation) shows who is typing in the room, and is all a client or server needs to take part. The [advanced implementation](#advanced-implementation) adds the rest. Everything in it has a default for when the other side does not send it, so a simple client works with an advanced server, and the other way round.
+The [simple implementation](#simple-implementation) covers typing in the room, and is enough to take part. The [advanced implementation](#advanced-implementation) adds the other scopes and ``Listen``. Each advanced feature has a default for when the other side does not use it, so simple and advanced implementations work together.
 
 ## Simple implementation
 
@@ -26,7 +26,7 @@ The page has two parts. The [simple implementation](#simple-implementation) show
 | ``Client.Typing.Local.State``    | client to server | The player started, is still, or stopped typing a line going to the room |
 | ``Client.Typing.Local.Event``    | server to client | Who in the player's room started or stopped typing |
 
-``Settings`` belongs to the package and is reserved (see [Reserved names](#reserved-names)). ``Local`` is a scope: the room the receiving player is in. Every server that takes part supports it, and a client that shows only one scope shows this one.
+``Settings`` belongs to the package and is reserved (see [Reserved names](#reserved-names)). ``Local`` is the scope for the room the receiving player is in. Every server that takes part supports it.
 
 ### Starting
 
@@ -40,7 +40,7 @@ The page has two parts. The [simple implementation](#simple-implementation) show
 3. The client sends ``Client.Typing.Local.State`` only after it has received ``Client.Typing.Settings`` on this connection. A server that does not want typing does not support the package, never sends ``Settings``, and is never told when the player types.
 4. The server sends a scope's messages only to clients that list that scope. Listing ``Client.Typing`` alone turns on no scope.
 
-Listing a scope says the client supports it, not that the player wants to see it.
+Listing a scope means the client supports it. Whether the player wants to see it is up to the client.
 
 ### Client.Typing.Settings
 
@@ -62,7 +62,7 @@ A server that takes part sends ``Settings`` even when it has nothing to change f
 
 ### Client.Typing.Local.Prefixes
 
-Sent by the server once the client lists ``Client.Typing.Local``, and again whenever the list changes. It names the commands the server suggests counting as typing in the room: lines that start with one of them, compared without regard to case. Usually the commands others see, a subset of the game's commands. An empty list, or none at all, means the server makes no suggestion, not that nothing counts.
+Sent by the server once the client lists ``Client.Typing.Local``, and again whenever the list changes. It lists the commands the server suggests counting as typing in the room, usually the ones other players see, such as ``say`` and ``pose``. A line counts if it starts with one of them, ignoring case. An empty list, or no list, means the server has no suggestion. The client still decides what counts.
 
 ````json
 Client.Typing.Local.Prefixes ["say ", "pose ", "\"", ":", ";"]
@@ -106,11 +106,11 @@ A client does not send a message per keystroke, and never reports while its inpu
 
 #### Which lines count
 
-That is up to the client. It may report every line, only lines starting with one of the server's prefixes, or follow its own rule, and may let the player choose. Lines others will see, such as speech and poses, are the usual choice; commands like ``look`` or ``inventory`` are not.
+That is up to the client. It may report every line, only lines starting with one of the server's prefixes, or follow its own rule, and may let the player choose. Speech and poses are the usual choice. Commands such as ``look`` or ``inventory`` usually are not.
 
 ### Client.Typing.Local.Event
 
-Sent by the server to the players in the typer's room when the typer's state changes. The payload is a list of changes: one entry for each player who started, is still, or stopped typing, not everyone typing. One message can carry several entries, as when several players leave a room together.
+Sent by the server to the players in the typer's room when the typer's state changes. The payload lists changes only, with one entry for each player who started, is still, or stopped typing. One message can carry several entries, for example when several players leave a room together.
 
 ````json
 Client.Typing.Local.Event [
@@ -125,7 +125,7 @@ Client.Typing.Local.Event [
 ]
 ````
 
-An empty list means the receiving player's room changed: the client forgets everyone it had for this scope. The server sends it to a player who just moved:
+An empty list tells the client to forget everyone it has for this scope. The server sends it to a player who just moved:
 
 ````json
 Client.Typing.Local.Event []
@@ -139,12 +139,12 @@ Client.Typing.Local.Event []
 | id       | string  | **Mandatory** | A stable identifier for the typer's character, as an opaque string |
 | is       | boolean | **Mandatory** | ``true`` if the typer is typing, ``false`` if they stopped |
 | since    | integer | **Mandatory** with ``is: true`` | When this stretch of typing started, in milliseconds since 1970-01-01 UTC. Left out with ``is: false`` |
-| ttl      | integer | **Optional**  | A hint: how many seconds to keep showing this entry without hearing about the same typer again. See [ttl](#ttl). Left out with ``is: false`` |
+| ttl      | integer | **Optional**  | A hint for how many seconds to keep showing this entry without hearing about the same typer again. See [ttl](#ttl). Left out with ``is: false`` |
 | room     | string  | **Optional**  | The room, as an opaque string |
 
-``name``, ``id``, ``is``, ``since`` and ``ttl`` are the shared fields: every scope's ``Event`` carries them, and a scope may add one naming which one it is, as ``Local`` does with ``room``.
+Every scope's ``Event`` carries ``name``, ``id``, ``is``, ``since`` and ``ttl``. A scope may add a field that says which one it is, as ``Local`` does with ``room``.
 
-``room`` lets a client tell this room's typers from those of a room its player has left, even when messages cross a move. When sent, it is the identifier the server already gives the room elsewhere, such as ``num`` in ``Room.Info`` (written as a string) or ``id`` in ``mudstd.room``, so a client can match the two. A server that keeps room numbers private, for example to discourage automapping, leaves it out or sends any value that stays the same for that room, such as a salted hash.
+``room`` lets a client tell this room's typers from those of a room its player has left, even when messages arrive during a move. When sent, it is the identifier the server already gives the room elsewhere, such as ``num`` in ``Room.Info`` (written as a string) or ``id`` in ``mudstd.room``, so a client can match the two. A server that keeps room numbers private, for example to discourage automapping, leaves it out or sends any value that stays the same for that room, such as a salted hash.
 
 ### What the server does
 
@@ -157,21 +157,21 @@ The server tracks, for each connection, whether it is typing and its ``since``. 
 - When a player leaves a room, the server sends ``is: false`` for them to the players in the room they left, and an empty list to the player who moved.
 - The server leaves out players who cannot see the typer (for example, because the typer is hidden), and players the typer could not speak to (for example, because of an ignore list). The typer is never told about themselves.
 - The server ignores ``State`` from a connection with no player logged in.
-- The server limits how often it relays ``State`` from one connection, so a client that starts and stops in a loop cannot flood a room. About one change a second is plenty.
+- The server limits how often it relays ``State`` from one connection, so a client that starts and stops in a loop cannot flood a room. About one change a second is enough.
 
 #### since
 
-``since`` marks one stretch of typing. Because it stays the same on every repeat, a receiver can tell "still typing" from "started again" by comparing values, with no clocks involved. Showing how long someone has been typing compares the typer's clock with the receiver's, so that figure is approximate.
+``since`` marks one stretch of typing. It stays the same on every repeat, so a receiver can tell "still typing" from "started again" by comparing values, without comparing clocks. Showing how long someone has been typing does compare the typer's clock with the receiver's, so that figure is approximate.
 
-``since`` does not fit in 32 bits: read it as a 64-bit integer or a double.
+``since`` does not fit in 32 bits. Read it as a 64-bit integer or a double.
 
 The server keeps ``since`` as sent when it is a whole number no more than a few minutes after the server's clock and no more than an hour before it. Otherwise it uses the time the message arrived. Allowing a little future skew keeps the value the same across repeats from a client whose clock runs slightly fast.
 
 #### ttl
 
-A receiving client stops showing a typer it has not heard about for a while, so a typer whose stop never arrives does not stay shown for ever. ``ttl`` is the server's hint for how long that is.
+A client stops showing a typer it has not heard about for a while, so that a typer whose stop message is lost does not stay shown. ``ttl`` is the server's hint for how long to wait.
 
-Without ``ttl``, a client uses ``repeat`` plus ``idle`` from ``Settings``, plus 10 seconds: 30 with the defaults. While someone types, the longest gap between messages about them is just under ``repeat`` plus ``idle``, so anything shorter would make them flicker out mid-sentence. A server sends ``ttl`` only to ask for longer than that, and a client may cap it.
+Without ``ttl``, a client waits ``repeat`` plus ``idle`` from ``Settings``, plus 10 seconds. With the defaults that is 30 seconds. While someone types, the longest gap between messages about them is just under ``repeat`` plus ``idle``, so anything shorter would make them flicker out mid-sentence. A server sends ``ttl`` only to ask for longer than that, and a client may cap it.
 
 ### Client behaviour
 
@@ -179,16 +179,16 @@ Without ``ttl``, a client uses ``repeat`` plus ``idle`` from ``Settings``, plus 
 - On ``is: true``, show the typer and reset their expiry to now plus ``ttl``.
 - On ``is: false``, remove the entry.
 - On an empty list, remove every entry for that scope.
-- On a ``Client.Typing.Local.Event`` entry whose ``room`` differs from the entries held, drop the held entries first: the player has moved. A client that also reads a room package drops them as soon as that package reports the move.
+- On a ``Client.Typing.Local.Event`` entry whose ``room`` differs from the entries held, drop the held entries first, because the player has moved. A client that also reads a room package drops them as soon as that package reports the move.
 - Drop every entry when the connection closes.
 - Treat a malformed entry (no ``id``, or ``is`` unreadable) as absent.
-- Cap ``ttl`` (a few minutes is plenty) and the number of entries kept, and remove control and bidirectional-override characters from ``name`` before showing it.
+- Cap ``ttl`` (a few minutes is enough) and the number of entries kept, and remove control and bidirectional-override characters from ``name`` before showing it.
 
 #### Showing it
 
 - Keep the indicator apart from the game's text, so it never mixes into a log or a trigger.
 - Do not rely on colour alone, and keep any animation subtle for players who ask for reduced motion.
-- For screen readers, announce a typer once when they start, not on every repeat, and let the player turn announcements off.
+- For screen readers, announce a typer once when they start, and let the player turn announcements off.
 
 ### Booleans
 
@@ -196,7 +196,7 @@ Send ``is``, and the body of ``Listen`` in the advanced implementation, as JSON 
 
 ### Privacy
 
-- An entry describes a player, not a connection: nothing in it shows how many connections a player has.
+- An entry describes a player. Nothing in it shows how many connections the player has.
 - Whether to send typing, and whether to show it, is the client's choice. A client may give the player a setting for each, and acts on it by not sending ``State`` and by not showing what arrives (or, in the advanced implementation, by sending ``Listen false``).
 - A server must not tell a player about a typer they could not otherwise see. A typer who becomes hidden mid-sentence may stay shown to others until their entry expires.
 
@@ -207,7 +207,7 @@ Each feature below is optional. Every scope is listed in ``Core.Supports`` the s
 | Feature | Messages | When the other side is simple |
 | ------- | -------- | ----------------------------- |
 | The client stops and starts hearing a scope | ``Client.Typing.<Scope>.Listen`` | A simple client never sends it, and a client that never sends it is listening. A simple server ignores it, and the client does not show what arrives |
-| Channels | ``Client.Typing.Channel.Prefixes``, ``.State``, ``.Event`` | A simple client does not list ``Client.Typing.Channel``, so it gets none of them; a channel line it counts as typing is reported to the room, which is one reason to count only the server's ``Local.Prefixes``. A simple server sends no ``Prefixes``, so an advanced client never reports a channel |
+| Channels | ``Client.Typing.Channel.Prefixes``, ``.State``, ``.Event`` | A simple client does not list ``Client.Typing.Channel``, so it gets none of them. If it counts a channel line as typing, it reports that line to the room. Counting only the server's ``Local.Prefixes`` avoids this. A simple server sends no ``Prefixes``, so an advanced client never reports a channel |
 | The whole game | ``Client.Typing.Global.Event`` | Sent only to clients that list ``Client.Typing.Global``, and only by a game that turns it on |
 | Further scopes | ``Client.Typing.<Scope>.Event``, such as ``CurrentScene`` | Sent only to clients that list the scope |
 
@@ -232,7 +232,7 @@ Core.Supports.Add [ "Client.Typing 1", "Client.Typing.Local 1", "Client.Typing.C
 
 ``Core.Supports.Remove [ "Client.Typing.Channel" ]`` takes a scope back out, for a client that no longer supports it. A client that supports a scope but whose player does not want to see it keeps it listed and sends ``Listen false``.
 
-The client reports into the scope the line is going to: a line that matches a channel's prefixes goes to ``Client.Typing.Channel.State``, and any other line that counts as typing goes to ``Client.Typing.Local.State``. A connection types one line at a time, so a ``State`` in one scope ends that connection's typing in any other; the client need not send ``is: false`` to the old one. When the line moves to another scope, the client starts a new stretch there, with a new ``since``.
+The client reports into the scope the line is going to: a line that matches a channel's prefixes goes to ``Client.Typing.Channel.State``, and any other line that counts as typing goes to ``Client.Typing.Local.State``. A connection types one line at a time, so a ``State`` in one scope ends that connection's typing in any other. The client does not need to send ``is: false`` to the old one. When the line moves to another scope, the client starts a new stretch there, with a new ``since``.
 
 The server tracks the scope each connection is typing in, and anything the scope adds, such as the channel, and reports each player once per scope, as in the simple implementation. It works out the scopes the client does not type into: ``Global`` from typing in any scope, ``CurrentScene`` from typing in the room.
 
@@ -263,11 +263,11 @@ Client.Typing.Channel.Listen false
 - With ``true``, the server sends that scope's ``Event`` again. It may follow with an entry for each player typing in that scope now, so the client does not wait for their next repeat.
 - ``Listen`` is about what this connection hears. It changes nothing about whether the player's own typing is reported, which is up to the client sending ``State``.
 - It lasts for the connection. A client that reconnects sends it again.
-- A server keeps a client's ``Listen`` to itself: it does not tell other players who has turned typing off.
+- A server does not tell other players who has sent ``Listen false``.
 
 ### Client.Typing.Channel
 
-Channels the receiving player listens to. A channel is heard wherever its listeners stand, so typing on one belongs to the channel, not the room.
+Channels the receiving player listens to. Listeners hear a channel wherever they are, so typing on a channel is shown to the channel's listeners and not to the room.
 
 #### Client.Typing.Channel.Prefixes
 
@@ -305,7 +305,7 @@ A client reports a channel only if it is in the latest list, so a server that se
 
 #### Client.Typing.Channel.Event
 
-Sent to the channel's other listeners when the typer's state on that channel changes. A line going to a channel reaches no other scope: the room does not see it.
+Sent to the channel's other listeners when the typer's state on that channel changes. The server does not report a channel line in any other scope.
 
 ````json
 Client.Typing.Channel.Event [
