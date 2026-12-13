@@ -6,6 +6,7 @@ sidebar_label: Client.Typing (Variant B)
 **Source**: Taranion (based on proposal from Mercutio)
 
 This is a proposal and request for comments only.
+Discuss on "Multi User Dungeon" Discord or on [Github Discussions](https://github.com/taranion/mudstandards/discussions/13)
 
 ## Motivation
 
