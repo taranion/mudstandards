@@ -1,9 +1,9 @@
 ---
-sidebar_label: Client.Typing
+sidebar_label: Client.Typing (Variant A)
 ---
-# The ``Client.Typing`` package
+# The ``Client.Typing`` package (A)
 
-**Source**: [SharpMUSH](https://github.com/SharpMUSH/SharpMUSH)
+**Source**: Mercutio @ [SharpMUSH](https://github.com/SharpMUSH/SharpMUSH)
 
 This is a proposal and request for comments only.
 
