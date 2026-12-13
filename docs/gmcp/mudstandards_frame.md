@@ -68,7 +68,7 @@ It is likely that clients do not support all area and content types. Upon connec
 ## Commands
 
 ### mudstd.frame.support \{#support\}
-Sent by the client to notify the server of its capabilities. Should be sent unsolicited after establishing the connection or as a response to a ``mudstd.window.query``
+Sent by the client to notify the server of its capabilities. Should be sent unsolicited after establishing the connection or as a response to a [``mudstd.frame.query``](#query)
 
 ````json
 mudstd.frame.support {
@@ -82,6 +82,13 @@ mudstd.frame.support {
 | type            | List of [external\|docked\|floating\|child\|tab] | **Mandatory**| Supported frame types |
 | content     | List of [terminal\|webview\|image] | **Mandatory**| Supported frame content types |
 
+
+### mudstd.frame.query \{#query\}
+Sent by the server to request the client to send its capabilities via [``mudstd.frame.support``](#support). This command has no parameters.
+
+````json
+mudstd.frame.query
+````
 
 ### mudstd.frame.open
 
@@ -109,10 +116,10 @@ mudstd.frame.open {
 | type            | [external\|docked\|floating\|child\|tab] | **Mandatory**|  How will this frame be handled: An external (moveable) window, a docked frame or a  child frame of another window or a tab, that can be displayed alternatively to the *parent*|
 | parent       | string           | **Conditional**|  Mandatory for frames of type *child* and *tab*. For windows of type *child*, the parent frame they belong to. For windows of type *tab*, the reference frame to alternate with.                                                    |
 | align       | [top\|bottom\|left\|right] | **Conditional**|  On which side of the reference window shall this window appear. Mandatory for frames of type *docked* and *child* - the reference window is the remaining main area for *docked* frames and the *parent* for *child* frames. Ignored for other types.                                                                                                                  |
-| sizeValue   | integer          | **Conditional**|  Size of the new window. Consult *sizeUnit* for meaning                                                                                                                          |
-| sizeUnit    | [c\|px\|%] | **Optional**|  Is the size to be interpreted as characters(c), pixel(px) or percent(%)                                                                                                            |
+| sizeValue   | integer          | **Optional**|  Size of the new window. Consult *sizeUnit* for meaning. If omitted, the client chooses the size freely.                                                                                                                          |
+| sizeUnit    | [c\|px\|%] | **Optional**|  Is the size to be interpreted as characters(c), pixel(px) or percent(%). Defaults to pixel (px).                                                                                                            |
 | content     | [terminal\|[webview](#webview)\|image] | **Optional**|  What type of content should be displayed in that frame? <br />`content="terminal"` is another terminal emulator (filled via [mudstd.frame.terminal](#terminal)), `content="webview"` is an HTML webpage with Javascript and `content="image"` is a single image (set via [mudstd.frame.image](#image)). |
-| url          | string              | **Conditional**|  In case of a `webview` content, this contains the URL to open                                                                                                                   |
+| url          | string              | **Conditional**|  In case of a `webview` content, this contains the URL to open. In case of an `image` content, this optionally contains the initial image, in the same format as in [mudstd.frame.image](#image).                                                                                                                   |
 | details     | [details object](#details )              | **Optional**|  Configuration details for the new frame. There is no guarantee that the client implements a specific detail.                                                                                                               |
 
 ### mudstd.frame.close
@@ -183,7 +190,8 @@ This event is sent when the client opens or reopens a frame. It is meant to prov
 mudstd.frame.opened { 
     "id":   "topleft",
     "sizeChar" :  <size object for character width/height>,
-    "sizePixel":  <size object for pixel width/height>    
+    "sizePixel":  <size object for pixel width/height>,
+    "pixelRatio": <number>
 }
 ````
 | Property       | Type    | Required | Description                                                                          |
@@ -191,6 +199,7 @@ mudstd.frame.opened {
 | id             | string  | **Mandatory** |  The identifier of the area that has been opened |
 | sizeChar       | [size object](#size )  | **Mandatory** |  The size of the area in character width and height      |
 | sizePixel      | [size object](#size )  | **Optional** |  The inner size for content measured in pixel. If the client does scaling, the effective size after scaling should be used. |
+| pixelRatio     | number  | **Optional** |  The ratio between physical and logical pixels used by the client (e.g. ``window.devicePixelRatio``), allowing the server to account for display scaling. |
 
 ### mudstd.frame.closed
 This event is sent when the client closes a frame - either because a user did so or because the server requested closing the frame.
@@ -212,7 +221,8 @@ the client does not send these events during a resizing operation, but when the 
 mudstd.frame.resized { 
     "id":   "topleft",
     "sizeChar" :  <size object for character width/height>,
-    "sizePixel":  <size object for pixel width/height>    
+    "sizePixel":  <size object for pixel width/height>,
+    "pixelRatio": <number>
 }
 ````
 | Property       | Type    | Required | Description                                                                          |
@@ -220,6 +230,7 @@ mudstd.frame.resized {
 | id             | string  | **Mandatory** |  The identifier of the area that has been resized |
 | sizeChar       | [size object](#size )  | **Mandatory** |  The size of the area in character width and height      |
 | sizePixel      | [size object](#size )  | **Optional** |  The inner size for content measured in pixel. If the client does scaling, the effective size after scaling should be used. |
+| pixelRatio     | number  | **Optional** |  The ratio between physical and logical pixels used by the client (e.g. ``window.devicePixelRatio``), allowing the server to account for display scaling. |
 
 ## Webview frames \{#webview\}
 
